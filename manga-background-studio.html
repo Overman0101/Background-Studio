@@ -46,6 +46,7 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 10px;
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn.sq{width:28px;padding:0}
 .btn:disabled{opacity:.4;cursor:default}
+.fname{height:28px;width:150px;padding:0 8px;border:1px solid var(--line);background:var(--panel2);border-radius:6px;min-width:90px}
 #zoomlbl{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
 
 #tools{grid-row:2;grid-column:1;display:flex;flex-direction:column;gap:4px;padding:8px 6px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
@@ -176,6 +177,7 @@ input[type=number]{height:28px;border:1px solid var(--line);background:var(--pan
     <div class="grp">
       <button class="btn" id="btnNew">New page</button>
       <button class="btn" id="btnOpen">Open</button>
+      <input type="text" id="fname" class="fname" value="manga-background" placeholder="File name" maxlength="60" title="Name used for exported files" aria-label="Export file name">
       <button class="btn" id="btnSave">Save project</button>
       <button class="btn" id="btnSVG">Export SVG</button>
       <button class="btn primary" id="btnPNG">Export PNG</button>
@@ -1793,16 +1795,22 @@ function exportPNG(){
     const c=document.createElement("canvas");c.width=Math.round(P.w*scale);c.height=Math.round(P.h*scale);
     const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
     URL.revokeObjectURL(url);
-    c.toBlob(b=>{if(b)saveFile("manga-background.png",b);else toast("PNG export failed.");},"image/png");
+    c.toBlob(b=>{if(b)saveFile(exportName("png"),b);else toast("PNG export failed.");},"image/png");
   };
   im.onerror=()=>{URL.revokeObjectURL(url);toast("PNG export failed.");};
   im.src=url;
 }
-function saveProject(){saveFile("manga-background.json",JSON.stringify({app:"manga-background-studio",doc,images}));}
+function exportName(ext){
+  let n=($("#fname").value||"").replace(/\.(png|svg|json)$/i,"").replace(/[\\/:*?"<>|\u0000-\u001f]/g,"").trim();
+  if(!n)n="manga-background";
+  return n+"."+ext;
+}
+function setFname(n){$("#fname").value=n;try{localStorage.setItem("mbs:fname",n);}catch(e){}}
+function saveProject(){saveFile(exportName("json"),JSON.stringify({app:"manga-background-studio",name:$("#fname").value,doc,images}));}
 function loadProject(text){
   try{
     const o=JSON.parse(text);if(!o||!o.doc||!Array.isArray(o.doc.layers))throw new Error("bad");
-    doc=o.doc;images=o.images||{};imgEls={};procCache.clear();ensureEls();ui.layer=doc.layers[0].id;ui.sel=null;hist=[];hi=-1;snapshot();scheduleSave();renderAll();fitView();toast("Project opened.");
+    doc=o.doc;images=o.images||{};if(o.name)setFname(o.name);imgEls={};procCache.clear();ensureEls();ui.layer=doc.layers[0].id;ui.sel=null;hist=[];hi=-1;snapshot();scheduleSave();renderAll();fitView();toast("Project opened.");
   }catch(e){toast("That file is not a Manga Background Studio project.");}
 }
 let newArmed=false,newT=null;
@@ -1829,7 +1837,7 @@ function bind(){
   $("#btnNew").onclick=newPage;
   $("#btnOpen").onclick=()=>$("#fileProj").click();
   $("#fileProj").onchange=e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=()=>loadProject(r.result);r.readAsText(f);}e.target.value="";};
-  $("#btnSave").onclick=saveProject;$("#btnSVG").onclick=()=>saveFile("manga-background.svg",exportSVGString());$("#btnPNG").onclick=exportPNG;
+  $("#btnSave").onclick=saveProject;$("#btnSVG").onclick=()=>saveFile(exportName("svg"),exportSVGString());$("#btnPNG").onclick=exportPNG;
   $("#theme").onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.dataset.theme=dark?"light":"dark";};
 
   $("#tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)showTab(b.dataset.tab);});
@@ -1917,6 +1925,8 @@ function onKey(e){
 /* ---------- init ---------- */
 function init(){
   $("#patdefs").innerHTML=PATDEFS;
+  try{const fn=localStorage.getItem("mbs:fname");if(fn)$("#fname").value=fn;}catch(e){}
+  $("#fname").addEventListener("change",()=>setFname($("#fname").value));
   buildTools();buildFills();buildAssets();bind();
   let loaded=false;
   try{const raw=localStorage.getItem("mbs:autosave");if(raw){const o=JSON.parse(raw);if(o&&o.doc&&Array.isArray(o.doc.layers)){doc=o.doc;images=o.images||{};loaded=true;}}}catch(e){}
